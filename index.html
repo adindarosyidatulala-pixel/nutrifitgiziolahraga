@@ -1,0 +1,422 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>NutriFit – Gizi Olahraga</title>
+<script src="https://cdn.tailwindcss.com/3.4.17"></script>
+<style>
+:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);color-scheme:light}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{background:#f4faf5;color:#1f2937;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+.card{background:#fff;border-radius:1rem;box-shadow:0 1px 3px rgba(22,101,52,.12);padding:1.1rem}
+.inp{width:100%;border:1px solid #d1d5db;border-radius:.6rem;padding:.5rem .7rem;background:#fff}
+.inp:focus{outline:2px solid #22c55e;border-color:#22c55e}
+.lbl{font-size:.8rem;font-weight:600;color:#4b5563;display:block;margin-bottom:.2rem}
+.tab{padding:.5rem 1rem;border-radius:.7rem;font-weight:600;color:#166534;white-space:nowrap}
+.tab.on{background:#16a34a;color:#fff}
+.btn{background:#16a34a;color:#fff;font-weight:600;border-radius:.7rem;padding:.55rem 1.1rem}
+.btn:hover{background:#15803d}
+.chip{border:1px solid #bbf7d0;background:#f0fdf4;color:#166534;border-radius:999px;padding:.25rem .7rem;font-size:.8rem}
+.chip:hover{background:#dcfce7}
+</style>
+</head>
+<body>
+<header class="bg-green-700 text-white">
+  <div class="max-w-5xl mx-auto px-4 py-4">
+    <h1 class="text-xl sm:text-2xl font-bold">🥗 NutriFit <span class="text-orange-300">Gizi Olahraga</span></h1>
+    <p class="text-green-100 text-sm">Dasar ilmu gizi, kalkulator energi harian &amp; tracker nutrisi berfoto</p>
+  </div>
+  <nav class="max-w-5xl mx-auto px-3 pb-2 flex gap-1 overflow-x-auto" id="nav"></nav>
+  <div id="ub" class="max-w-5xl mx-auto px-4 pb-3 flex flex-wrap gap-2 items-center"></div>
+</header>
+<main class="max-w-5xl mx-auto px-4 py-5" id="app"></main>
+<div id="modal" class="hidden fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4"><div id="mbody" class="bg-white rounded-2xl w-full max-w-lg max-h-full overflow-y-auto"></div></div>
+<footer class="text-center text-xs text-gray-500 pb-6 px-4">Materi: slide “Gizi Olahraga” – Nafisa Arif Pambudi, M.Pd. Hasil kalkulator hanya estimasi edukatif, bukan pengganti saran ahli gizi.</footer>
+
+<script>
+const TABS=[["dasbor","📊 Dasbor"],["tracker","🍽️ Tracker"],["kalkulator","🧮 Kalkulator"],["mingguan","📈 Mingguan"],["edukasi","📚 Edukasi"]];
+const PAL=[["Sangat Rendah (PAL < 1,4)",1.3],["Rendah (PAL 1,4 – 1,69)",1.55],["Sedang (PAL 1,7 – 1,99)",1.85],["Tinggi (PAL 2,0 – 2,4)",2.2]];
+const MEALS=["Sarapan","Makan Siang","Makan Malam","Camilan"];
+// per 100 g: [nama, karbo, protein, lemak]
+const PRESET=[["Nasi putih",28,2.7,0.3],["Ayam goreng",8,27,14],["Dada ayam rebus",0,31,3.6],["Telur rebus",1.1,13,11],["Tempe goreng",9,19,15],["Tahu goreng",4,11,10],["Ikan lele goreng",3,18,12],["Pisang",23,1.1,0.3],["Roti tawar",49,9,3.2],["Susu sapi",5,3.4,3.3],["Kentang rebus",20,1.9,0.1],["Oatmeal matang",12,2.5,1.5],["Kacang tanah",16,26,49],["Mie instan matang",25,4,6],["Nasi goreng",28,5,6],["Soto ayam (kuah)",4,5,3],["Gado-gado",10,6,6],["Rendang sapi",5,22,18],["Bakso",12,9,6],["Sate ayam",5,24,10],["Bubur ayam",14,4,3],["Lontong",21,1.5,0.3],["Singkong rebus",38,1.4,0.3],["Ubi jalar rebus",20,1.6,0.1],["Ikan bandeng goreng",0,24,12],["Pecel sayur",11,5,7],["Tahu bacem",8,10,8],["Pisang goreng",32,2,10]];
+const todayKey=()=>{const d=new Date();return d.getFullYear()+"-"+(d.getMonth()+1)+"-"+d.getDate()};
+const PROG={cutting:{n:"Cutting",ic:"🔥",adj:-0.2,lo:-20,hi:-15,rng:"−15% s.d. −20%",mac:[40,35,25],lbl:"Turun lemak",desc:"Defisit ±20% dari TDEE untuk menurunkan lemak tubuh. Porsi protein dinaikkan agar massa otot tetap terjaga.",tip:"Cutting: jaga protein tinggi, pilih karbohidrat kompleks, dan jangan defisit lebih dari 25% agar performa latihan tidak turun."},maintenance:{n:"Maintenance",ic:"⚖️",adj:0,lo:0,hi:0,rng:"100% TDEE",mac:[55,20,25],lbl:"Pertahankan",desc:"Asupan setara TDEE untuk menjaga berat badan dan performa. Karbohidrat jadi sumber energi utama.",tip:"Maintenance: usahakan asupan harian mendekati TDEE dengan variasi makanan yang seimbang."},bulking:{n:"Bulking",ic:"💪",adj:0.15,lo:10,hi:15,rng:"+10% s.d. +15%",mac:[50,25,25],lbl:"Tambah massa",desc:"Surplus ±15% dari TDEE untuk menambah massa otot. Kombinasikan dengan latihan beban dan protein cukup.",tip:"Bulking: surplus kecil (10–15%) lebih baik daripada berlebihan agar tambahan berat lebih banyak berupa otot, bukan lemak."}};
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const newUser=()=>({def:{profile:{sex:"L",age:20,w:60,h:170,pal:1.55},sda:false,program:"maintenance",pct:0},cfg:{},log:{}});
+const iso=(d=new Date())=>d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");
+let SEL=iso();
+let ALL={cur:"Pengguna 1",users:{}},S;
+const macroT=e=>{const m=(PROG[S.program]||PROG.maintenance).mac;return{k:e*m[0]/400,p:e*m[1]/400,l:e*m[2]/900}};
+try{const r=localStorage.getItem("nutrifit2");if(r){const o=JSON.parse(r);if(o&&o.users&&o.users[o.cur])ALL=o}else{const r1=localStorage.getItem("nutrifit");if(r1){const o=JSON.parse(r1);if(o&&o.profile)ALL.users["Pengguna 1"]=Object.assign(newUser(),o)}}}catch(e){}
+function load(){if(!ALL.users[ALL.cur])ALL.users[ALL.cur]=newUser();S=Object.assign(newUser(),ALL.users[ALL.cur]);ALL.users[ALL.cur]=S;if(S.profile){const pg=PROG[S.program]?S.program:"maintenance";S.def={profile:S.profile,sda:!!S.sda,program:pg,pct:Math.round(PROG[pg].adj*1000)/10};delete S.profile;delete S.sda;delete S.program}
+  if(!S.cfg)S.cfg={};
+  if(!S.def)S.def=newUser().def;
+  if(!S.log)S.log={};
+  if(Array.isArray(S.foods)&&S.foods.length){const p=String(S.day||"").split("-"),k=p.length===3?p[0]+"-"+p[1].padStart(2,"0")+"-"+p[2].padStart(2,"0"):iso();S.log[k]=(S.log[k]||[]).concat(S.foods)}
+  delete S.foods;delete S.day;
+  Object.defineProperty(S,"foods",{get(){return this.log[SEL]||(this.log[SEL]=[])},configurable:true});
+  const o=S,res=()=>{const ks=Object.keys(o.cfg).sort();let b=null;for(const k of ks)if(k<=SEL)b=k;if(b===null&&ks.length)b=ks[0];return b?o.cfg[b]:o.def},wr=ch=>{o.cfg[SEL]=Object.assign({},res(),ch)};
+  Object.defineProperties(S,{profile:{get:()=>res().profile,set:v=>wr({profile:v}),configurable:true},sda:{get:()=>res().sda,set:v=>wr({sda:v}),configurable:true},pct:{get:()=>res().pct,set:v=>wr({pct:v}),configurable:true},program:{get:()=>res().program,set:v=>wr({program:v,pct:(PROG[v].lo+PROG[v].hi)/2}),configurable:true}});
+}
+load();
+const save=()=>{try{for(const u of Object.values(ALL.users))for(const k in u.log)if(!u.log[k].length)delete u.log[k];localStorage.setItem("nutrifit2",JSON.stringify(ALL));return true}catch(e){return false}};
+const $=id=>document.getElementById(id);
+const f0=n=>Math.round(n).toLocaleString("id-ID");
+const f1=n=>(Math.round(n*10)/10).toLocaleString("id-ID");
+const kcal=(k,p,l)=>k*4+p*4+l*9;
+
+function calc(){
+  const {sex,age,w,h,pal}=S.profile;
+  const bmr=sex==="L"?88.362+13.397*w+4.799*h-5.677*age:447.593+9.247*w+3.098*h-4.330*age;
+  let who;
+  if(age<18)who=null;
+  else if(age<=30)who=sex==="L"?15.057*w+692.2:14.818*w+486.6;
+  else if(age<=60)who=sex==="L"?11.472*w+873.1:8.126*w+845.6;
+  else who=sex==="L"?11.711*w+587.7:9.082*w+658.5;
+  const kasar=(sex==="L"?1:0.9)*w*24;
+  const tdee=bmr*pal, sda=tdee*0.1;
+  return {bmr,who,kasar,tdee,sda,base:S.sda?tdee+sda:tdee,target:(S.sda?tdee+sda:tdee)*(1+S.pct/100)};
+}
+function totals(){
+  let k=0,p=0,l=0;S.foods.forEach(x=>{k+=x.k;p+=x.p;l+=x.l});
+  return {k,p,l,kk:k*4,kp:p*4,kl:l*9,total:kcal(k,p,l)};
+}
+
+function nav(cur){
+  $("nav").innerHTML=TABS.map(t=>`<a href="#${t[0]}" class="tab ${t[0]===cur?"on":""}" style="${t[0]===cur?"":"background:rgba(255,255,255,.9)"}">${t[1]}</a>`).join("");
+}
+
+function viewDasbor(){
+  const c=calc(),t=totals(),target=c.target,sisa=target-t.total,pct=target>0?t.total/target*100:0;
+  const r=54,circ=2*Math.PI*r,off=circ*(1-Math.min(pct,100)/100);
+  const ratio=t.total/c.base;
+  let st,cls,adv;
+  if(S.foods.length===0){st="Belum Ada Data";cls="bg-gray-100 text-gray-700 border-gray-300";adv="Catat makanan pertamamu di menu Tracker untuk melihat analisis keseimbangan energi.";}
+  else if(ratio<0.9){st="Defisit Kalori";cls="bg-blue-50 text-blue-800 border-blue-300";adv="Asupan di bawah kebutuhan. Jika tujuanmu menurunkan berat badan, lakukan secara bertahap. Atlet sebaiknya menambah karbohidrat kompleks dan protein agar performa serta pemulihan tetap terjaga.";}
+  else if(ratio<=1.05){st="Seimbang";cls="bg-green-50 text-green-800 border-green-300";adv="Asupan energi sesuai kebutuhan. Pertahankan variasi makanan dan jaga distribusi karbohidrat, protein, dan lemak.";}
+  else{st="Surplus Kalori";cls="bg-orange-50 text-orange-800 border-orange-300";adv="Asupan melebihi kebutuhan. Kelebihan energi disimpan sebagai lemak tubuh. Kurangi makanan tinggi lemak/gula atau tambah aktivitas fisik.";}
+  const tk=t.total||1;const goal={cutting:"Defisit Kalori",maintenance:"Seimbang",bulking:"Surplus Kalori"}[S.program];const fit=S.foods.length?(st===goal?"✅ Sesuai tujuan program "+PROG[S.program].n+".":"⚠️ Tujuan program "+PROG[S.program].n+" adalah "+goal+"; saat ini "+st+"."):"";
+  const mac=[["Karbohidrat",t.k,t.kk,"bg-green-500","4 kcal/g"],["Protein",t.p,t.kp,"bg-orange-500","4 kcal/g"],["Lemak",t.l,t.kl,"bg-yellow-400","9 kcal/g"]];
+  return `
+  ${lastCard()}${compCard(c,t)}<div class="grid md:grid-cols-3 gap-4 mt-4">
+    <div class="card md:col-span-2">
+      <h2 class="font-bold text-lg text-green-800 mb-3">Ringkasan ${SEL===iso()?"Hari Ini":SEL.split("-").reverse().join("/")} · ${esc(ALL.cur)}</h2>
+      <div class="flex flex-col sm:flex-row items-center gap-5">
+        <div class="relative w-40 h-40 shrink-0">
+          <svg viewBox="0 0 120 120" class="w-40 h-40 -rotate-90"><circle cx="60" cy="60" r="${r}" fill="none" stroke="#e5e7eb" stroke-width="12"/><circle cx="60" cy="60" r="${r}" fill="none" stroke="${pct>110?"#f97316":"#16a34a"}" stroke-width="12" stroke-linecap="round" stroke-dasharray="${circ}" stroke-dashoffset="${off}"/></svg>
+          <div class="absolute inset-0 flex flex-col items-center justify-center"><span class="text-3xl font-extrabold text-green-700">${f0(pct)}%</span><span class="text-xs text-gray-500">tercapai</span></div>
+        </div>
+        <div class="grid grid-cols-3 gap-2 w-full text-center">
+          <div class="rounded-xl bg-green-50 p-3"><div class="text-xs text-gray-600">Target Program</div><div class="text-xl font-bold text-green-700">${f0(target)}</div><div class="text-xs">kcal</div></div>
+          <div class="rounded-xl bg-orange-50 p-3"><div class="text-xs text-gray-600">Kalori Masuk</div><div class="text-xl font-bold text-orange-600">${f0(t.total)}</div><div class="text-xs">kcal</div></div>
+          <div class="rounded-xl ${sisa>=0?"bg-lime-50":"bg-red-50"} p-3"><div class="text-xs text-gray-600">Sisa Kalori</div><div class="text-xl font-bold ${sisa>=0?"text-lime-700":"text-red-600"}">${f0(sisa)}</div><div class="text-xs">kcal</div></div>
+          ${S.foods.length?`<div class="col-span-3 rounded-xl p-2 text-sm font-semibold ${t.total>c.base?"bg-orange-50 text-orange-700":"bg-blue-50 text-blue-700"}">${t.total>c.base?"⬆️ Lebih dari TDEE":"⬇️ Kurang dari TDEE"}: ${t.total>c.base?"+":"−"}${f0(Math.abs(t.total-c.base))} kcal (TDEE ${f0(c.base)} kcal)</div>`:""}<div class="col-span-3 text-xs text-gray-500 text-left">Sisa = Target Program − Total Kalori Masuk${S.sda?" (target sudah termasuk SDA +10%)":""}. Ubah profil di menu Kalkulator.</div>
+        </div>
+      </div>
+      <div class="mt-4 h-3 bg-gray-200 rounded-full overflow-hidden"><div class="h-full ${pct>110?"bg-orange-500":"bg-green-500"}" style="width:${Math.min(pct,100)}%"></div></div>
+    </div>
+    <div class="card border ${cls}">
+      <div class="text-xs font-semibold uppercase">Status Keseimbangan Energi</div>
+      <div class="text-2xl font-extrabold my-1">${st}</div>
+      <p class="text-sm">${adv}</p><p class="text-xs mt-2 font-semibold">${fit}</p>
+    </div>
+  </div>
+  <div class="card mt-4">
+    <h2 class="font-bold text-lg text-green-800 mb-3">Makronutrisi Harian</h2>
+    <div class="grid sm:grid-cols-3 gap-3">
+    ${mac.map(m=>`<div class="rounded-xl border border-gray-100 p-3"><div class="flex justify-between text-sm font-semibold"><span>${m[0]}</span><span class="text-xs text-gray-500">${m[4]}</span></div><div class="text-2xl font-bold">${f1(m[1])} <span class="text-sm font-normal">gram</span></div><div class="text-sm text-gray-600">${f0(m[2])} kcal · ${f0(m[2]/tk*100)}%</div><div class="mt-2 h-2 bg-gray-200 rounded-full overflow-hidden"><div class="h-full ${m[3]}" style="width:${m[2]/tk*100}%"></div></div></div>`).join("")}
+    </div>
+    <p class="text-xs text-gray-500 mt-3">Total = (Karbo × 4) + (Protein × 4) + (Lemak × 9) = ${f0(t.total)} kcal</p></div>${histCard()}<div>
+  </div>`;
+}
+
+let selPreset=null,curImg=null;
+function viewTracker(){
+  return `
+  <div class="grid md:grid-cols-5 gap-4">
+    <div class="card md:col-span-2">
+      <h2 class="font-bold text-lg text-green-800 mb-2">Catat Makanan</h2>
+      <div class="mb-3 rounded-xl border border-dashed border-green-400 bg-green-50 p-3"><div class="text-sm font-bold text-green-800 mb-1">📷 AI Photo Analyzer</div><div class="flex flex-wrap gap-2"><label class="btn text-xs cursor-pointer" style="padding:.4rem .8rem">📁 Upload Foto<input id="aiin" type="file" accept="image/*" class="hidden"></label><label class="btn text-xs cursor-pointer" style="background:#ea580c;padding:.4rem .8rem">📸 Ambil Foto<input id="aicam" type="file" accept="image/*" capture="environment" class="hidden"></label></div><label class="flex items-center gap-1 text-xs mt-2"><input id="aichk" type="checkbox" checked> Analisis otomatis dengan AI (hilangkan centang untuk melampirkan foto saja)</label><div id="ai_out" class="text-xs mt-2 text-gray-600">Unggah foto makanan, AI akan mengestimasi karbo, protein, lemak, dan kalori, lalu mengisi form di bawah.</div></div>
+      <div id="fprevwrap" class="hidden mb-3 flex items-center gap-3"><img id="fprevimg" class="w-20 h-20 object-cover rounded-lg border" alt="Foto makanan"><div class="text-xs text-gray-600">Foto akan disimpan bersama makanan ini.<br><button type="button" id="fimgdel" class="text-red-600 underline">Hapus foto</button></div></div>
+      <div class="mb-3"><span class="lbl">Pilih cepat (nilai per 100 g)</span><div class="flex flex-wrap gap-1.5">${PRESET.map((p,i)=>`<button type="button" class="chip" data-p="${i}">${p[0]}</button>`).join("")}</div></div>
+      <div class="space-y-2">
+        <div><label class="lbl">Nama makanan</label><input id="fn" list="plist" autocomplete="off" class="inp" placeholder="Ketik/pilih: Nasi goreng"><datalist id="plist">${PRESET.map(p=>`<option value="${p[0]}">`).join("")}</datalist></div>
+        <div class="grid grid-cols-2 gap-2">
+          <div><label class="lbl">Waktu makan</label><select id="fm" class="inp">${MEALS.map(m=>`<option>${m}</option>`).join("")}</select></div>
+          <div><label class="lbl">Berat porsi (g)</label><input id="fg" type="number" min="0" class="inp" placeholder="100"></div>
+        </div>
+        <div class="grid grid-cols-3 gap-2">
+          <div><label class="lbl">Karbo (g)</label><input id="fk" type="number" min="0" step="0.1" class="inp" value="0"></div>
+          <div><label class="lbl">Protein (g)</label><input id="fp" type="number" min="0" step="0.1" class="inp" value="0"></div>
+          <div><label class="lbl">Lemak (g)</label><input id="fl" type="number" min="0" step="0.1" class="inp" value="0"></div>
+        </div>
+        <div class="rounded-lg bg-orange-50 text-orange-700 text-sm font-semibold p-2 text-center" id="fprev">0 kcal</div>
+        <button id="fadd" class="btn w-full">Simpan ke Dasbor</button>
+      </div>
+      <p class="text-xs text-gray-500 mt-2">Pilih preset lalu ubah berat porsi: gram makronutrisi dihitung otomatis. Kamu juga bisa mengisi manual.</p>
+    </div>
+    <div class="card md:col-span-3">
+      <h2 class="font-bold text-lg text-green-800 mb-2">Riwayat Makanan ${SEL===iso()?"Hari Ini":SEL.split("-").reverse().join("/")}</h2>
+      ${S.foods.length?`<div class="overflow-x-auto"><table class="w-full text-sm"><thead><tr class="text-left text-gray-500 border-b"><th class="py-1">Makanan</th><th>K</th><th>P</th><th>L</th><th>kcal</th><th></th></tr></thead><tbody>
+      ${MEALS.map(m=>{const rows=S.foods.map((x,i)=>[x,i]).filter(a=>a[0].meal===m);return rows.length?`<tr><td colspan="6" class="pt-3 pb-1 text-xs font-bold text-green-700 uppercase">${m}</td></tr>`+rows.map(([x,i])=>`<tr class="border-b border-gray-100"><td class="py-1.5"><span class="inline-flex items-center gap-2">${thumb(i)}<span>${esc(x.name)}</span></span>${x.g?` <span class="text-xs text-gray-400">(${f0(x.g)} g)</span>`:""}</td><td>${f1(x.k)}</td><td>${f1(x.p)}</td><td>${f1(x.l)}</td><td class="font-semibold text-orange-600">${f0(kcal(x.k,x.p,x.l))}</td><td><button data-del="${i}" class="text-red-500 hover:text-red-700 px-2" aria-label="Hapus">🗑</button></td></tr>`).join(""):""}).join("")}
+      </tbody></table></div>
+      <div class="mt-3 text-right font-bold text-green-700">Total: ${f0(totals().total)} kcal</div>`:`<p class="text-gray-500 text-sm py-8 text-center">Belum ada makanan dicatat pada tanggal ini.</p>`}
+    </div>
+  </div>`;
+}
+function bindTracker(){
+  const num=id=>parseFloat($(id).value)||0;
+  const prev=()=>{$("fprev").textContent=f0(kcal(num("fk"),num("fp"),num("fl")))+" kcal"};
+  const scale=()=>{if(selPreset===null)return;const p=PRESET[selPreset],g=num("fg");$("fk").value=f1(p[1]*g/100).replace(",",".");$("fp").value=f1(p[2]*g/100).replace(",",".");$("fl").value=f1(p[3]*g/100).replace(",",".");prev()};
+  document.querySelectorAll("[data-p]").forEach(b=>b.onclick=()=>{selPreset=+b.dataset.p;$("fn").value=PRESET[selPreset][0];if(!num("fg"))$("fg").value=100;scale()});
+  curImg=null;$("fimgdel").onclick=()=>{curImg=null;$("fprevwrap").classList.add("hidden")};
+  $("fn").oninput=()=>{const i=PRESET.findIndex(p=>p[0].toLowerCase()===$("fn").value.trim().toLowerCase());if(i>=0){selPreset=i;if(!num("fg"))$("fg").value=100;scale()}};
+  $("fg").oninput=scale;
+  $("aiin").onchange=$("aicam").onchange=async e=>{
+    const file=e.target.files[0],out=$("ai_out");if(!file)return;
+    e.target.value="";
+    try{curImg=await shrink(file,640,0.7);$("fprevimg").src=curImg;$("fprevwrap").classList.remove("hidden")}catch(_){curImg=null}
+    if(!$("aichk").checked){out.textContent="Foto dilampirkan. Isi nilai gizi secara manual lalu simpan.";return}
+    try{
+      const sample=window.claude&&await claude.use("sample");
+      if(!sample){out.textContent="AI tidak tersedia di tampilan ini. Isi manual atau pilih preset.";return}
+      const lim=await sample.limits();
+      if(!lim||!lim.images){out.textContent="Analisis foto belum didukung di akun ini. Isi manual atau pilih preset.";return}
+      out.textContent="⏳ AI sedang memindai foto…";
+      const bmp=await createImageBitmap(file),sc=Math.min(1,1024/Math.max(bmp.width,bmp.height)),cv=document.createElement("canvas");
+      cv.width=Math.round(bmp.width*sc);cv.height=Math.round(bmp.height*sc);cv.getContext("2d").drawImage(bmp,0,0,cv.width,cv.height);
+      const blob=await new Promise(r=>cv.toBlob(r,"image/jpeg",0.85));
+      const res=await sample.json("Kamu ahli gizi. Identifikasi semua makanan pada foto dan estimasi porsi yang terlihat. Balas HANYA JSON: {\"items\":[{\"nama\":string,\"berat_g\":number,\"karbo_g\":number,\"protein_g\":number,\"lemak_g\":number}],\"catatan\":string}. Gunakan nama makanan dalam bahasa Indonesia. Jika tidak ada makanan, items berupa array kosong.",{images:[blob]});
+      const it=(res&&res.items)||[];
+      if(!it.length){out.textContent="Makanan tidak terdeteksi. Coba foto lain atau isi manual.";return}
+      const sum=k=>it.reduce((a,x)=>a+(+x[k]||0),0);
+      selPreset=null;$("fn").value=it.map(x=>x.nama).join(", ");$("fg").value=Math.round(sum("berat_g"));
+      ["fk","fp","fl"].forEach((id,i)=>$(id).value=Math.round(sum(["karbo_g","protein_g","lemak_g"][i])*10)/10);prev();
+      out.innerHTML="✅ Terdeteksi: "+it.map(x=>esc(x.nama)+" (~"+Math.round(+x.berat_g||0)+" g)").join(", ")+". Ini hanya estimasi AI — periksa &amp; koreksi sebelum menambahkan.";
+    }catch(err){out.textContent="Gagal menganalisis: "+((err&&err.message)||"coba lagi")+". Kamu tetap bisa mengisi manual."}
+  };
+  ["fk","fp","fl"].forEach(id=>$(id).oninput=()=>{selPreset=null;prev()});
+  $("fadd").onclick=()=>{
+    const name=$("fn").value.trim(),k=num("fk"),p=num("fp"),l=num("fl");
+    if(!name){$("fn").focus();return}
+    if(k+p+l<=0){$("fk").focus();return}
+    const it={name,meal:$("fm").value,g:num("fg"),k,p,l};if(curImg)it.img=curImg;S.foods.push(it);selPreset=null;curImg=null;if(!save()&&it.img){delete it.img;save();alert("Penyimpanan browser penuh: makanan disimpan tanpa foto.")}render();
+  };
+  document.querySelectorAll("[data-del]").forEach(b=>b.onclick=()=>{S.foods.splice(+b.dataset.del,1);save();render()});
+}
+
+function viewKalkulator(){
+  const P=S.profile,c=calc();
+  return `
+  <div class="grid md:grid-cols-5 gap-4">
+    <div class="card md:col-span-2">
+      <h2 class="font-bold text-lg text-green-800 mb-1">Parameter Fisik · ${dlabel()}</h2><p class="text-xs text-gray-500 mb-2">${S.cfg[SEL]?"Data tersimpan untuk tanggal ini.":"Belum ada input di tanggal ini; memakai data terakhir. Ubah nilai untuk menyimpan."} Parameter, program, dan SDA tersimpan per tanggal.</p>
+      <div class="space-y-2">
+        <div><label class="lbl">Jenis kelamin</label><select id="ps" class="inp"><option value="L" ${P.sex==="L"?"selected":""}>Laki-laki</option><option value="P" ${P.sex==="P"?"selected":""}>Perempuan</option></select></div>
+        <div class="grid grid-cols-3 gap-2">
+          <div><label class="lbl">Usia (th)</label><input id="pa" type="number" min="10" max="100" class="inp" value="${P.age}"></div>
+          <div><label class="lbl">BB (kg)</label><input id="pw" type="number" min="20" max="250" step="0.1" class="inp" value="${P.w}"></div>
+          <div><label class="lbl">TB (cm)</label><input id="ph" type="number" min="100" max="230" class="inp" value="${P.h}"></div>
+        </div>
+        <div><label class="lbl">Tingkat aktivitas fisik (PAL)</label><select id="pp" class="inp">${PAL.map(a=>`<option value="${a[1]}" ${a[1]===P.pal?"selected":""}>${a[0]}</option>`).join("")}</select></div>
+        <label class="flex items-start gap-2 text-sm"><input id="psda" type="checkbox" class="mt-1" ${S.sda?"checked":""}> Tambahkan estimasi SDA (±10%) ke target harian</label>
+      </div>
+    </div>
+    <div class="md:col-span-3 space-y-4">${progCard(c)}
+      <div class="grid grid-cols-2 gap-3">
+        <div class="card text-center"><div class="text-xs text-gray-500">BMR (Harris-Benedict)</div><div class="text-3xl font-extrabold text-green-700">${f0(c.bmr)}</div><div class="text-xs">kcal/hari</div></div>
+        <div class="card text-center"><div class="text-xs text-gray-500">TDEE = BMR × PAL (${P.pal})</div><div class="text-3xl font-extrabold text-orange-600">${f0(c.tdee)}</div><div class="text-xs">kcal/hari</div></div>
+      </div>
+      <div class="card">
+        <h3 class="font-bold text-green-800 mb-2">Pembanding BMR (Edukatif)</h3>
+        <table class="w-full text-sm"><tbody>
+          <tr class="border-b"><td class="py-1.5">Harris-Benedict</td><td class="text-right font-semibold">${f0(c.bmr)} kcal</td></tr>
+          <tr class="border-b"><td class="py-1.5">WHO/FAO (Schofield, berdasar usia &amp; BB)</td><td class="text-right font-semibold">${c.who?f0(c.who)+" kcal":"– (hanya ≥ 18 th)"}</td></tr>
+          <tr><td class="py-1.5">Penaksiran kasar (${P.sex==="L"?"1":"0,9"} kcal × BB × 24 jam)</td><td class="text-right font-semibold">${f0(c.kasar)} kcal</td></tr>
+        </tbody></table>
+      </div>
+      <div class="card bg-green-50">
+        <h3 class="font-bold text-green-800 mb-1">Pengaruh Termis Makanan (SDA)</h3>
+        <p class="text-sm">Estimasi 10% × TDEE = <b>${f0(c.sda)} kcal</b>. Total energi dengan SDA: <b>${f0(c.tdee+c.sda)} kcal</b>.</p>
+        <p class="text-sm mt-1">Target di Dasbor saat ini: <b class="text-green-700">${f0(c.target)} kcal</b>${S.sda?" (dengan SDA)":" (tanpa SDA)"}.</p>
+      </div>
+    </div>
+  </div>`;
+}
+function bindKalk(){
+  document.querySelectorAll("[data-prog]").forEach(b=>b.onclick=()=>{S.program=b.dataset.prog;save();const y=window.scrollY;render();window.scrollTo(0,y)});
+  if($("ppct"))$("ppct").onchange=e=>{S.pct=parseFloat(e.target.value);save();const y=window.scrollY;render();window.scrollTo(0,y)};
+  const up=()=>{
+    const g=id=>parseFloat($(id).value);
+    S.profile={sex:$("ps").value,age:g("pa")||20,w:g("pw")||60,h:g("ph")||170,pal:g("pp")};
+    S.sda=$("psda").checked;save();
+    const y=window.scrollY;render();window.scrollTo(0,y);
+  };
+  ["ps","pp","psda"].forEach(id=>$(id).onchange=up);
+  ["pa","pw","ph"].forEach(id=>$(id).onchange=up);
+}
+
+function viewEdukasi(){
+  const sec=(t,b)=>`<div class="card"><h2 class="font-bold text-lg text-green-800 mb-2">${t}</h2><div class="text-sm space-y-2 leading-relaxed">${b}</div></div>`;
+  return `<div class="grid md:grid-cols-2 gap-4">
+  ${sec("1. Pengertian Gizi",`<p>Gizi adalah zat-zat makanan yang dibutuhkan tubuh untuk menunjang pertumbuhan, pemeliharaan jaringan, pengaturan proses tubuh, dan penyediaan energi. Ilmu gizi mempelajari hubungan makanan dengan kesehatan dan performa tubuh.</p>
+  <p><b>Prof. M. H. De Leeuw</b> memandang gizi sebagai ilmu yang mempelajari makanan dan pengaruhnya terhadap kesehatan manusia.</p>
+  <p><b>Prof. F. G. Benedict</b> menekankan peran gizi dalam metabolisme dan penyediaan energi bagi tubuh.</p>`)}
+  ${sec("2. Konsep Energi &amp; Satuan",`<p>Energi dibutuhkan tubuh untuk metabolisme basal, bergerak, bekerja, berolahraga, serta menjaga suhu dan fungsi organ.</p>
+  <div class="rounded-lg bg-orange-50 p-3 font-semibold text-orange-700">1 kilokalori (kcal) = 1.000 kalori</div>
+  <p>Kalori di label makanan umumnya berarti kilokalori (kcal).</p>`)}
+  <div class="card md:col-span-2"><h2 class="font-bold text-lg text-green-800 mb-3">3. Sumber Energi (Makronutrisi)</h2>
+    <div class="grid sm:grid-cols-3 gap-3 text-sm">
+      <div class="rounded-xl bg-green-50 p-3"><div class="text-2xl font-extrabold text-green-700">4 kcal/g</div><b>Karbohidrat</b><p>Sumber energi utama, terutama untuk otot dan otak. Contoh: nasi, roti, kentang, jagung, oat, ubi, pisang.</p></div>
+      <div class="rounded-xl bg-orange-50 p-3"><div class="text-2xl font-extrabold text-orange-600">4 kcal/g</div><b>Protein</b><p>Membangun dan memperbaiki jaringan. Contoh: daging, ikan, telur, susu, tempe, tahu, kacang-kacangan.</p></div>
+      <div class="rounded-xl bg-yellow-50 p-3"><div class="text-2xl font-extrabold text-yellow-600">9 kcal/g</div><b>Lemak</b><p>Cadangan energi terpadat. Contoh: minyak, mentega, santan, kacang tanah, alpukat, daging berlemak.</p></div>
+    </div>
+    <p class="text-sm mt-3">Kalori makanan = (Karbo × 4) + (Protein × 4) + (Lemak × 9).</p>
+  </div>
+  <div class="card md:col-span-2"><h2 class="font-bold text-lg text-green-800 mb-3">4. Komponen Kebutuhan Energi</h2>
+    <div class="grid sm:grid-cols-3 gap-3 text-sm">
+      <div class="rounded-xl border p-3"><b class="text-green-700">BMR</b><p>Basal Metabolic Rate: energi minimum untuk fungsi vital saat istirahat total (jantung, napas, suhu tubuh). Dihitung dengan rumus Harris-Benedict.</p></div>
+      <div class="rounded-xl border p-3"><b class="text-green-700">PAL</b><p>Physical Activity Level: faktor pengali aktivitas fisik. Sangat rendah &lt; 1,4; rendah 1,4–1,69; sedang 1,7–1,99; tinggi 2,0–2,4.</p></div>
+      <div class="rounded-xl border p-3"><b class="text-green-700">SDA</b><p>Specific Dynamic Action (pengaruh termis makanan): energi untuk mencerna dan menyerap makanan, diperkirakan ±10% dari total energi.</p></div>
+    </div>
+    <p class="text-sm mt-3"><b>TDEE = BMR × PAL</b> (ditambah ±10% bila memperhitungkan SDA).</p>
+  </div></div>`;
+}
+
+function progCard(c){
+  const m=macroT(c.target),pr=PROG[S.program];
+  return `<div class="card"><h3 class="font-bold text-green-800 mb-2">Program Gizi</h3><div class="grid grid-cols-3 gap-2">${Object.entries(PROG).map(([k,p])=>`<button data-prog="${k}" class="rounded-xl border-2 p-2 text-left ${k===S.program?"border-green-600 bg-green-50":"border-gray-200"}"><div class="font-bold text-sm">${p.ic} ${p.n}</div><div class="text-xs text-gray-600">${p.lbl} (${p.rng})</div></button>`).join("")}</div><p class="text-sm mt-2">${pr.desc}</p>${pr.lo!==pr.hi?`<div class="mt-2"><label class="lbl">Penyesuaian dalam rentang program: <b>${S.pct>0?"+":""}${S.pct}%</b> dari TDEE</label><input id="ppct" type="range" min="${pr.lo}" max="${pr.hi}" step="0.5" value="${S.pct}" class="w-full"></div>`:""}<div class="mt-2 rounded-lg bg-orange-50 p-2 text-sm">Target kalori ${pr.n}: <b class="text-orange-600">${f0(c.target)} kcal</b> <span class="text-xs text-gray-500">(${f0(c.base)} × ${(1+S.pct/100).toFixed(3).replace(".",",")})</span></div><div class="text-xs font-semibold text-gray-500 mt-2">Rekomendasi alokasi makronutrisi</div><table class="w-full text-sm"><tbody>${[["Karbohidrat",m.k,pr.mac[0]],["Protein",m.p,pr.mac[1]],["Lemak",m.l,pr.mac[2]]].map(r=>`<tr class="border-b"><td class="py-1">${r[0]} (${r[2]}%)</td><td class="text-right font-semibold">${f0(r[1])} g</td></tr>`).join("")}</tbody></table></div>`;
+}
+function compCard(c,t){
+  const pr=PROG[S.program],m=macroT(c.target),has=S.foods.length>0;
+  const rows=[["Kalori","kcal",t.total,c.target],["Karbohidrat","g",t.k,m.k],["Protein","g",t.p,m.p],["Lemak","g",t.l,m.l]];
+  const st=r=>r<0.85?["Kurang","bg-blue-100 text-blue-800","bg-blue-400"]:r<=1.1?["Sesuai","bg-green-100 text-green-800","bg-green-500"]:["Berlebih","bg-orange-100 text-orange-800","bg-orange-500"];
+  const score=Math.max(0,Math.round(100-rows.reduce((a,r)=>a+Math.min(Math.abs(r[2]/r[3]-1),1),0)/rows.length*100));
+  return `<div class="card border-2 border-green-200"><div class="flex flex-wrap items-center justify-between gap-2 mb-3"><div><div class="text-xs text-gray-500">Dashboard Personal · ${esc(ALL.cur)}</div><h2 class="font-bold text-lg text-green-800">${pr.ic} Program ${pr.n}: kesesuaian asupan</h2></div><div class="text-center"><div class="text-3xl font-extrabold text-green-700">${has?score:"–"}</div><div class="text-xs text-gray-500">skor kesesuaian</div></div></div><div class="grid sm:grid-cols-2 gap-3">${rows.map(r=>{const ra=r[3]>0?r[2]/r[3]:0,s=st(ra);return `<div><div class="flex justify-between items-center text-sm"><span class="font-semibold">${r[0]}</span><span>${f0(r[2])} / ${f0(r[3])} ${r[1]} <span class="text-xs px-2 py-0.5 rounded-full ${has?s[1]:"bg-gray-100 text-gray-600"}">${has?s[0]:"Belum ada"}</span></span></div><div class="h-2.5 bg-gray-200 rounded-full overflow-hidden mt-1"><div class="h-full ${s[2]}" style="width:${Math.min(ra*100,100)}%"></div></div></div>`}).join("")}</div><p class="text-xs text-gray-500 mt-3">${pr.tip} Status dibandingkan dengan target penuh harian (tanggal yang dipilih), jadi “Kurang” di awal hari itu wajar; indikator diperbarui setiap kamu mencatat makanan.</p></div>`;
+}
+let delArm=false;
+function userBar(){
+  const names=Object.keys(ALL.users);
+  $("ub").innerHTML=`<span>👤</span><select id="usel" class="inp" style="width:auto;color:#111">${names.map((n,i)=>`<option value="${i}" ${n===ALL.cur?"selected":""}>${esc(n)}</option>`).join("")}</select><input id="uname" maxlength="24" class="inp" style="width:9.5rem;color:#111" placeholder="Nama pengguna"><button id="uadd" class="chip">+ Tambah</button><button id="uren" class="chip">Ubah nama</button><button id="udel" class="chip" style="color:#b91c1c">${delArm?"Yakin hapus?":"Hapus"}</button>`;
+  const sw=()=>{load();save();delArm=false;render()};
+  $("usel").onchange=e=>{ALL.cur=names[+e.target.value];sw()};
+  $("uadd").onclick=()=>{const n=$("uname").value.trim();if(!n||ALL.users[n]){$("uname").focus();return}ALL.users[n]=newUser();ALL.cur=n;sw()};
+  $("uren").onclick=()=>{const n=$("uname").value.trim();if(!n||ALL.users[n]){$("uname").focus();return}const u={};names.forEach(k=>{u[k===ALL.cur?n:k]=ALL.users[k]});ALL.users=u;ALL.cur=n;sw()};
+  $("udel").onclick=()=>{if(names.length<2)return;if(!delArm){delArm=true;userBar();return}delete ALL.users[ALL.cur];ALL.cur=Object.keys(ALL.users)[0];sw()};
+}
+function dateBar(){
+  const today=iso(),past=SEL!==today,[y,m,d]=SEL.split("-"),fmt=d+"/"+m+"/"+y;
+  return `<div class="card mb-4 flex flex-wrap items-center gap-2"><button id="dprev" class="chip">◀ Hari Sebelumnya</button><input id="dpick" type="date" max="${today}" class="inp" style="width:auto" value="${SEL}" aria-label="Pilih tanggal"><button id="dnext" class="chip ${past?"":"opacity-40 pointer-events-none"}">Hari Berikutnya ▶</button>${past?`<button id="dtoday" class="chip">Kembali ke Hari Ini</button><span class="px-3 py-1 rounded-full bg-orange-100 text-orange-800 text-sm font-semibold">🕘 Melihat Riwayat Tanggal: ${fmt}</span>`:`<span class="px-3 py-1 rounded-full bg-green-100 text-green-800 text-sm font-semibold">📅 Hari Ini · ${fmt}</span>`}</div>`;
+}
+function bindDate(){
+  const go=s=>{const y=window.scrollY;if(s&&s<=iso())SEL=s;render();window.scrollTo(0,y)};
+  const shift=n=>{const [y,m,d]=SEL.split("-").map(Number);return iso(new Date(y,m-1,d+n))};
+  $("dprev").onclick=()=>go(shift(-1));
+  $("dnext").onclick=()=>go(shift(1));
+  $("dpick").onchange=e=>go(e.target.value);
+  if($("dtoday"))$("dtoday").onclick=()=>go(iso());
+}
+async function shrink(file,max,q){const b=await createImageBitmap(file),s=Math.min(1,max/Math.max(b.width,b.height)),cv=document.createElement("canvas");cv.width=Math.round(b.width*s);cv.height=Math.round(b.height*s);cv.getContext("2d").drawImage(b,0,0,cv.width,cv.height);return cv.toDataURL("image/jpeg",q)}
+const dlabel=()=>SEL===iso()?"Hari Ini":SEL.split("-").reverse().join("/");
+function thumb(i){const x=S.foods[i];return x.img?`<img src="${x.img}" data-view="${i}" class="w-12 h-12 shrink-0 object-cover rounded-lg cursor-pointer border border-green-200" alt="${esc(x.name)}" title="Klik untuk detail">`:`<span class="w-12 h-12 shrink-0 rounded-lg bg-green-50 inline-flex items-center justify-center text-xl">🍽️</span>`}
+function lastCard(){
+  const fs=S.foods,wi=fs.map((x,i)=>i).filter(i=>fs[i].img),i=wi.length?wi[wi.length-1]:fs.length-1,ttl="Makanan Terakhir "+dlabel();
+  if(i<0)return `<div class="card mb-4 flex items-center gap-4"><div class="w-24 h-24 shrink-0 rounded-xl bg-green-50 flex items-center justify-center text-4xl">📷</div><div><h2 class="font-bold text-green-800">${ttl}</h2><p class="text-sm text-gray-500">Belum ada makanan. Scan foto di menu Tracker agar tampil di sini.</p></div></div>`;
+  const x=fs[i],cell=(l,v,c)=>`<div class="rounded-lg ${c} p-1.5"><div class="text-xs text-gray-600">${l}</div><div class="font-bold">${f1(v)} g</div></div>`;
+  return `<div class="card mb-4 overflow-hidden" style="padding:0"><div class="flex flex-col sm:flex-row"><div class="sm:w-64 h-48 sm:h-auto shrink-0 bg-green-50 flex items-center justify-center">${x.img?`<img src="${x.img}" data-view="${i}" class="w-full h-full object-cover cursor-pointer" alt="${esc(x.name)}">`:`<span class="text-6xl">🍽️</span>`}</div><div class="p-4 flex-1"><div class="text-xs font-semibold text-orange-600 uppercase">${ttl}</div><h2 class="text-xl font-extrabold text-green-800">${esc(x.name)}</h2><div class="text-xs text-gray-500">${x.meal}${x.g?" · "+f0(x.g)+" g":""}</div><div class="text-3xl font-extrabold text-orange-600 mt-1">${f0(kcal(x.k,x.p,x.l))} <span class="text-sm font-normal">kcal</span></div><div class="grid grid-cols-3 gap-2 mt-2 text-center text-sm">${cell("Karbo",x.k,"bg-green-50")}${cell("Protein",x.p,"bg-orange-50")}${cell("Lemak",x.l,"bg-yellow-50")}</div>${x.img?`<div class="text-xs text-gray-400 mt-2">Klik foto untuk melihat detail</div>`:""}</div></div></div>`;
+}
+function histCard(){
+  const fs=S.foods;
+  return `<div class="card mt-4"><h2 class="font-bold text-lg text-green-800 mb-2">Riwayat Makanan ${dlabel()}</h2>${fs.length?`<div class="divide-y">${fs.map((x,i)=>[x,i]).reverse().map(([x,i])=>`<div class="flex items-center gap-3 py-2">${thumb(i)}<div class="flex-1 min-w-0"><div class="font-semibold truncate">${esc(x.name)}</div><div class="text-xs text-gray-500">${x.meal} · K ${f1(x.k)} · P ${f1(x.p)} · L ${f1(x.l)} g</div></div><div class="font-bold text-orange-600 text-sm whitespace-nowrap">${f0(kcal(x.k,x.p,x.l))} kcal</div></div>`).join("")}</div>`:`<p class="text-sm text-gray-500">Belum ada makanan pada tanggal ini.</p>`}</div>`;
+}
+function openM(i){
+  const x=S.foods[i];if(!x)return;
+  const cell=(l,v,c)=>`<div class="rounded-lg ${c} p-2"><div class="text-xs text-gray-600">${l}</div><div class="font-bold">${v}</div></div>`;
+  $("mbody").innerHTML=`${x.img?`<img src="${x.img}" class="w-full max-h-[55vh] object-contain bg-black rounded-t-2xl" alt="${esc(x.name)}">`:""}<div class="p-4"><div class="flex justify-between items-start gap-2"><div><h3 class="text-xl font-extrabold text-green-800">${esc(x.name)}</h3><div class="text-xs text-gray-500">${x.meal} · ${SEL.split("-").reverse().join("/")} · ${esc(ALL.cur)}</div></div><button data-close class="text-3xl leading-none text-gray-500 px-2" aria-label="Tutup">×</button></div><div class="grid grid-cols-2 sm:grid-cols-5 gap-2 mt-3 text-center text-sm">${cell("Berat",x.g?f0(x.g)+" g":"–","bg-gray-50")}${cell("Karbo",f1(x.k)+" g","bg-green-50")}${cell("Protein",f1(x.p)+" g","bg-orange-50")}${cell("Lemak",f1(x.l)+" g","bg-yellow-50")}${cell("Kalori",f0(kcal(x.k,x.p,x.l))+" kcal","bg-orange-100")}</div><p class="text-xs text-gray-500 mt-2">Kalori = (${f1(x.k)}×4) + (${f1(x.p)}×4) + (${f1(x.l)}×9). Nilai hasil analisis AI bersifat estimasi.</p></div>`;
+  $("modal").classList.remove("hidden");
+}
+const closeM=()=>$("modal").classList.add("hidden");
+document.addEventListener("click",e=>{const t=e.target.closest&&e.target.closest("[data-view]");if(t){openM(+t.dataset.view);return}if(e.target.id==="modal"||(e.target.closest&&e.target.closest("[data-close]")))closeM()});
+document.addEventListener("keydown",e=>{if(e.key==="Escape")closeM()});
+function dayStat(d){const o=SEL;SEL=d;try{const c=calc(),t=totals();return{d,c:t.total,tg:c.target,td:c.base,k:t.k,p:t.p,l:t.l,n:S.foods.length,w:S.profile.w}}finally{SEL=o}}
+function weekDays(){const [y,m,d]=SEL.split("-").map(Number),dw=(new Date(y,m-1,d).getDay()+6)%7;return Array.from({length:7},(_,i)=>iso(new Date(y,m-1,d-dw+i)))}
+let WMSG="";
+function seedLastWeek(){
+  const t=new Date(),dw=(t.getDay()+6)%7,y=t.getFullYear(),m=t.getMonth(),dd=t.getDate()-dw-28;
+  const A=[["Sarapan","Roti tawar",80],["Sarapan","Telur rebus",100],["Makan Siang","Nasi putih",220],["Makan Siang","Ayam goreng",120],["Makan Siang","Tahu goreng",80],["Makan Malam","Nasi putih",180],["Makan Malam","Ikan lele goreng",120],["Makan Malam","Pecel sayur",100],["Camilan","Pisang",120]];
+  const B=[["Sarapan","Bubur ayam",250],["Makan Siang","Nasi goreng",250],["Makan Siang","Sate ayam",100],["Makan Malam","Nasi putih",180],["Makan Malam","Tempe goreng",80],["Makan Malam","Dada ayam rebus",120],["Camilan","Susu sapi",200]];
+  const C=[["Sarapan","Oatmeal matang",250],["Sarapan","Susu sapi",200],["Makan Siang","Nasi putih",200],["Makan Siang","Rendang sapi",80],["Makan Siang","Gado-gado",150],["Makan Malam","Nasi putih",150],["Makan Malam","Soto ayam (kuah)",250],["Makan Malam","Tempe goreng",60],["Camilan","Ubi jalar rebus",150]];
+  const F=[1,0.9,1.05,0.8,1.1,0.95,1.3],WK=[1,0.97,1.03,0.95];
+  const sim=!Object.keys(S.cfg).length,bw=S.profile.w;let filled=0;if(!S.dcfg)S.dcfg={};
+  for(let i=0;i<28;i++){
+    const dt=iso(new Date(y,m,dd+i)),wk=Math.floor(i/7);
+    if(sim&&i%7===0){const keep=SEL;SEL=dt;const w=Math.round((bw+(3-wk)*0.3)*10)/10;S.profile=Object.assign({},S.profile,{w});S.dcfg[dt]=w;SEL=keep}
+    if((S.log[dt]||[]).length)continue;
+    S.log[dt]=[A,B,C][i%3].map(([meal,name,g])=>{const pr=PRESET.find(x=>x[0]===name),gg=Math.round(g*F[(i+wk)%7]*WK[wk]),r=v=>Math.round(v*gg/100*10)/10;return{name,meal,g:gg,k:r(pr[1]),p:r(pr[2]),l:r(pr[3]),demo:true}});
+    filled++;
+  }
+  if(filled)SEL=iso(new Date(y,m,dd+27));
+  return filled;
+}
+function seedLastWeekOld(){
+  const t=new Date(),dw=(t.getDay()+6)%7,st=new Date(t.getFullYear(),t.getMonth(),t.getDate()-dw-7);
+  const A=[["Sarapan","Roti tawar",80],["Sarapan","Telur rebus",100],["Makan Siang","Nasi putih",220],["Makan Siang","Ayam goreng",120],["Makan Siang","Tahu goreng",80],["Makan Malam","Nasi putih",180],["Makan Malam","Ikan lele goreng",120],["Makan Malam","Pecel sayur",100],["Camilan","Pisang",120]];
+  const B=[["Sarapan","Bubur ayam",250],["Makan Siang","Nasi goreng",250],["Makan Siang","Sate ayam",100],["Makan Malam","Nasi putih",180],["Makan Malam","Tempe goreng",80],["Makan Malam","Dada ayam rebus",120],["Camilan","Susu sapi",200]];
+  const F=[1,0.9,1.05,0.8,1.1,0.95,1.3];let filled=0;
+  for(let i=0;i<7;i++){
+    const d=iso(new Date(st.getFullYear(),st.getMonth(),st.getDate()+i));
+    if((S.log[d]||[]).length)continue;
+    S.log[d]=(i%2?B:A).map(([meal,name,g])=>{const pr=PRESET.find(x=>x[0]===name),gg=Math.round(g*F[i]),r=v=>Math.round(v*gg/100*10)/10;return{name,meal,g:gg,k:r(pr[1]),p:r(pr[2]),l:r(pr[3]),demo:true}});
+    filled++;
+  }
+  if(filled)SEL=iso(new Date(st.getFullYear(),st.getMonth(),st.getDate()+6));
+  return filled;
+}
+function clearDemo(){let n=0;if(S.dcfg){for(const d in S.dcfg){if(S.cfg[d]&&S.cfg[d].profile&&S.cfg[d].profile.w===S.dcfg[d])delete S.cfg[d]}S.dcfg={}}for(const d in S.log){const a=S.log[d],b=a.filter(x=>!x.demo);n+=a.length-b.length;S.log[d]=b}return n}
+function tdeeCard(lg,sum){
+  if(!lg.length)return "";
+  const tc=sum("c"),tt=sum("td"),d=tc-tt,avg=d/lg.length,pc=d/tt*100,sg=d>0?"+":"−",kg=Math.abs(d)/7700;
+  const [lab,cls,ic]=pc<-5?["Kurang dari TDEE (Defisit)","bg-blue-50 border-blue-300 text-blue-800","⬇️"]:pc>5?["Lebih dari TDEE (Surplus)","bg-orange-50 border-orange-300 text-orange-800","⬆️"]:["Sekitar TDEE (Seimbang)","bg-green-50 border-green-300 text-green-800","⚖️"];
+  return `<div class="card border-2 ${cls} mb-4"><div class="text-xs font-semibold uppercase">Hasil Mingguan vs TDEE</div><div class="text-2xl font-extrabold">${ic} ${lab}</div><div class="text-sm mt-1">Total asupan <b>${f0(tc)}</b> kcal vs total TDEE <b>${f0(tt)}</b> kcal → selisih <b>${sg}${f0(Math.abs(d))} kcal</b> (${sg}${f1(Math.abs(pc))}%), rata-rata ${sg}${f0(Math.abs(avg))} kcal/hari (dari ${lg.length} hari tercatat).</div><div class="text-xs mt-1">Estimasi perubahan massa tubuh dari selisih energi: sekitar ${sg}${f1(kg)} kg (acuan kasar 7.700 kcal ≈ 1 kg).</div></div>`;
+}
+const HR=["Sen","Sel","Rab","Kam","Jum","Sab","Min"];
+function viewMingguan(){
+  const days=weekDays(),td=iso(),st=days.map(d=>d>td?null:dayStat(d)),lg=st.filter(x=>x&&x.n>0),nl=lg.length||1,sum=k=>lg.reduce((a,x)=>a+x[k],0);
+  const fd=d=>d.slice(8)+"/"+d.slice(5,7),avgC=sum("c")/nl,avgT=sum("tg")/nl,ak=sum("k")/nl,ap=sum("p")/nl,al=sum("l")/nl,tot=ak*4+ap*4+al*9||1;
+  const sw=st.filter(Boolean),dw=sw.length?sw[sw.length-1].w-sw[0].w:0,mx=Math.max(1,...sw.map(x=>Math.max(x.c,x.tg)));
+  const stt=x=>!x||!x.n?["Belum ada","bg-gray-100 text-gray-600","bg-gray-200"]:x.c/x.tg<0.85?["Kurang","bg-blue-100 text-blue-800","bg-blue-400"]:x.c/x.tg<=1.1?["Sesuai","bg-green-100 text-green-800","bg-green-500"]:["Berlebih","bg-orange-100 text-orange-800","bg-orange-500"];
+  const ok=lg.filter(x=>stt(x)[0]==="Sesuai").length,gap=sum("c")-sum("tg"),last=days[6]>=td;
+  const card=(l,v,s,c)=>`<div class="card text-center"><div class="text-xs text-gray-500">${l}</div><div class="text-2xl font-extrabold ${c}">${v}</div><div class="text-xs text-gray-500">${s}</div></div>`;
+  return `<div class="card mb-4 flex flex-wrap items-center gap-2"><button id="wprev" class="chip">◀ Minggu Lalu</button><input id="wpick" type="date" max="${td}" value="${SEL}" class="inp" style="width:auto" aria-label="Pilih tanggal dalam minggu"><button id="wnext" class="chip ${last?"opacity-40 pointer-events-none":""}">Minggu Depan ▶</button><span class="px-3 py-1 rounded-full bg-green-100 text-green-800 text-sm font-semibold">📅 ${fd(days[0])} – ${days[6].slice(8)}/${days[6].slice(5,7)}/${days[6].slice(0,4)} · ${esc(ALL.cur)}</span></div>
+  <div class="grid grid-cols-2 md:grid-cols-4 gap-3 mb-4">${card("Rata-rata kalori/hari",f0(lg.length?avgC:0),"target rata-rata "+f0(lg.length?avgT:0)+" kcal","text-orange-600")}${card("Total asupan minggu",f0(sum("c")),"kcal (hari tercatat)","text-green-700")}${card("Hari sesuai target",ok+"/"+lg.length,"dari "+days.filter(d=>d<=td).length+" hari berjalan","text-green-700")}${card("Perubahan BB",(dw>0?"+":"")+f1(dw),"kg dalam minggu ini","text-gray-700")}</div>
+  ${tdeeCard(lg,sum)}<div class="card mb-4"><h2 class="font-bold text-lg text-green-800 mb-1">Grafik Kalori Harian</h2><p class="text-xs text-gray-500 mb-3">Batang = asupan, garis putus-putus = target program hari itu. Klik batang untuk membuka dasbor hari tersebut.</p><div class="flex gap-1 h-48">${days.map((d,i)=>{const x=st[i],s=stt(x);return `<button data-day="${d}" class="flex-1 min-w-0 flex flex-col items-center h-full"><div class="relative w-full flex-1 flex items-end justify-center">${x?`<div class="absolute left-0 right-0 border-t-2 border-dashed border-gray-400" style="bottom:${x.tg/mx*100}%"></div>`:""}<div class="w-3/4 rounded-t ${s[2]}" style="height:${x&&x.c>0?Math.max(2,x.c/mx*100):0}%"></div></div><div class="text-xs mt-1 ${d===SEL?"font-bold text-green-700":""}">${HR[i]}</div><div class="text-[10px] text-gray-400">${fd(d)}</div></button>`}).join("")}</div></div>
+  <div class="grid md:grid-cols-3 gap-4 mb-4"><div class="card md:col-span-2"><h2 class="font-bold text-lg text-green-800 mb-2">Rata-rata Makronutrisi Harian</h2>${lg.length?`<div class="grid grid-cols-3 gap-2 text-center text-sm">${[["Karbohidrat",ak,ak*4,"bg-green-50"],["Protein",ap,ap*4,"bg-orange-50"],["Lemak",al,al*9,"bg-yellow-50"]].map(r=>`<div class="rounded-xl ${r[3]} p-3"><div class="text-xs text-gray-600">${r[0]}</div><div class="text-xl font-bold">${f1(r[1])} g</div><div class="text-xs">${f0(r[2])} kcal · ${f0(r[2]/tot*100)}%</div></div>`).join("")}</div>`:`<p class="text-sm text-gray-500">Belum ada makanan tercatat pada minggu ini.</p>`}</div><div class="card"><h2 class="font-bold text-lg text-green-800 mb-2">Ringkasan</h2><p class="text-sm">${lg.length?`Dari ${lg.length} hari tercatat, total asupan <b>${f0(Math.abs(gap))} kcal ${gap<0?"di bawah":"di atas"}</b> total target program. ${ok===lg.length?"Konsisten sesuai target, pertahankan!":"Lihat hari berstatus Kurang/Berlebih pada tabel untuk dievaluasi."}`:"Catat makanan di menu Tracker untuk melihat evaluasi mingguan."}</p></div></div>
+  <div class="card"><h2 class="font-bold text-lg text-green-800 mb-2">Rincian Per Hari</h2><div class="overflow-x-auto"><table class="w-full text-sm whitespace-nowrap"><thead><tr class="text-left text-gray-500 border-b"><th class="py-1">Hari</th><th>Kalori</th><th>Target</th><th>Selisih Target</th><th>vs TDEE</th><th>K</th><th>P</th><th>L</th><th>BB</th><th>Status</th></tr></thead><tbody>${days.map((d,i)=>{const x=st[i];if(!x)return `<tr class="border-b border-gray-100 text-gray-300"><td class="py-1.5">${HR[i]} ${fd(d)}</td><td colspan="9">–</td></tr>`;const s=stt(x);return `<tr data-day="${d}" class="border-b border-gray-100 cursor-pointer hover:bg-green-50"><td class="py-1.5 font-semibold">${HR[i]} ${fd(d)}</td><td class="text-orange-600 font-semibold">${f0(x.c)}</td><td>${f0(x.tg)}</td><td>${x.n?(x.c-x.tg>0?"+":"")+f0(x.c-x.tg):"–"}</td><td class="font-semibold ${x.n?(x.c>x.td?"text-orange-600":"text-blue-600"):""}">${x.n?(x.c>x.td?"+":"")+f0(x.c-x.td):"–"}</td><td>${f1(x.k)}</td><td>${f1(x.p)}</td><td>${f1(x.l)}</td><td>${f1(x.w)}</td><td><span class="text-xs px-2 py-0.5 rounded-full ${s[1]}">${s[0]}</span></td></tr>`}).join("")}</tbody></table></div><p class="text-xs text-gray-500 mt-2">Target dan BB mengikuti parameter fisik &amp; program yang tersimpan pada masing-masing tanggal. Klik baris untuk membuka dasbor tanggal itu.</p></div>
+  <div class="card mt-4 bg-orange-50"><h3 class="font-bold text-orange-700 mb-1">🧪 Data Contoh</h3><p class="text-sm mb-2">Belum punya catatan? Isi otomatis data contoh 4 minggu terakhir (hanya pada hari yang masih kosong) untuk mencoba fitur mingguan. Data contoh bisa dihapus kapan saja.</p><div class="flex flex-wrap gap-2"><button id="wseed" class="btn">Isi data contoh 4 minggu terakhir</button><button id="wclear" class="chip">Hapus semua data contoh</button></div><div class="text-xs mt-2 text-gray-700">${WMSG}</div></div>`;
+}
+function bindWeek(){
+  document.querySelectorAll("[data-day]").forEach(b=>b.onclick=()=>{SEL=b.dataset.day;location.hash="#dasbor"});
+  const mv=n=>{const [y,m,d]=SEL.split("-").map(Number);let s=iso(new Date(y,m-1,d+n));if(s>iso())s=iso();SEL=s;render()};
+  $("wprev").onclick=()=>mv(-7);$("wnext").onclick=()=>mv(7);
+  $("wseed").onclick=()=>{const n=seedLastWeek();save();WMSG=n?"✅ "+n+" hari (4 minggu terakhir) diisi data contoh.":"Semua hari pada 4 minggu terakhir sudah punya catatan, jadi tidak ada yang diisi.";render()};
+  $("wclear").onclick=()=>{const n=clearDemo();save();WMSG=n+" item data contoh dihapus.";render()};
+  $("wpick").onchange=e=>{if(e.target.value&&e.target.value<=iso())SEL=e.target.value;render()};
+}
+function render(){
+  let h=(location.hash||"#dasbor").slice(1);
+  if(!TABS.some(t=>t[0]===h))h="dasbor";
+  nav(h);userBar();
+  const v={dasbor:viewDasbor,tracker:viewTracker,kalkulator:viewKalkulator,edukasi:viewEdukasi,mingguan:viewMingguan}[h];
+  const dt=h==="dasbor"||h==="tracker"||h==="kalkulator";
+  $("app").innerHTML=(dt?dateBar():"")+v();
+  if(dt)bindDate();
+  if(h==="tracker")bindTracker();
+  if(h==="kalkulator")bindKalk();
+  if(h==="mingguan")bindWeek();
+}
+window.addEventListener("hashchange",()=>{render();window.scrollTo(0,0)});
+render();
+</script>
+</body>
+</html>
